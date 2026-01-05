@@ -1,0 +1,143 @@
+package dev.brunopimenta.agendamentobarbearia.service;
+
+import dev.brunopimenta.agendamentobarbearia.dto.ScheduleRequestDto;
+import dev.brunopimenta.agendamentobarbearia.mapper.ScheduleMapper;
+import dev.brunopimenta.agendamentobarbearia.model.BarbershopService;
+import dev.brunopimenta.agendamentobarbearia.model.Professional;
+import dev.brunopimenta.agendamentobarbearia.model.ScheduledService;
+import dev.brunopimenta.agendamentobarbearia.repository.ProfessionalRepository;
+import dev.brunopimenta.agendamentobarbearia.repository.ScheduledServiceRepository;
+import dev.brunopimenta.agendamentobarbearia.repository.BarbershopServiceRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.*;
+import java.util.List;
+import java.util.Set;
+
+@Service
+public class ScheduleService {
+
+    private static final LocalTime OPEN_TIME = LocalTime.of(9, 0);
+    private static final LocalTime LAST_START_TIME = LocalTime.of(18, 30);
+    private static final Duration SERVICE_DURATION = Duration.ofMinutes(30);
+    private static final Set<Integer> VALID_MINUTES = Set.of(0, 30);
+
+    @Autowired
+    ProfessionalRepository professionalRepository;
+    @Autowired
+    BarbershopServiceRepository serviceRepository;
+    @Autowired
+    ScheduledServiceRepository scheduledServiceRepository;
+
+    ScheduleMapper scheduleMapper = new ScheduleMapper();
+
+
+    // ======================
+    // Método principal
+    // ======================
+
+    @Transactional
+    public void schedule(ScheduleRequestDto dto) {
+
+        // 1. Validação imediata do horário solicitado
+        validateScheduleStart(dto.scheduledAt());
+
+        // 2. Recupera entidades obrigatórias
+        Professional professional = professionalRepository.findById(dto.professionalId())
+                .orElseThrow(() -> new IllegalArgumentException("Profissional não encontrado"));
+
+        BarbershopService service = serviceRepository.findById(dto.serviceId())
+                .orElseThrow(() -> new IllegalArgumentException("Serviço não encontrado"));
+
+        LocalDateTime start = dto.scheduledAt();
+        LocalDateTime end = start.plus(SERVICE_DURATION);
+
+        // 3. Regras de negócio
+        validateProfessionalBreak(professional, start, end);
+        validateScheduleConflict(professional.getId(), start, end);
+
+        // 4. Criação da entidade via Mapper
+        ScheduledService scheduledService =
+                scheduleMapper.toEntity(dto, professional, service);
+
+        // 5. Persistência
+        scheduledServiceRepository.save(scheduledService);
+    }
+
+    // ======================
+    // Validações
+    // ======================
+
+    private void validateScheduleStart(LocalDateTime start) {
+
+        LocalTime time = start.toLocalTime();
+
+        if (time.isBefore(OPEN_TIME) || time.isAfter(LAST_START_TIME)) {
+            throw new IllegalArgumentException(
+                    "Horário inválido. Agendamentos permitidos entre 09:00 e 18:30."
+            );
+        }
+
+        if (!VALID_MINUTES.contains(time.getMinute())) {
+            throw new IllegalArgumentException(
+                    "Horário inválido. Agendamentos devem ocorrer em intervalos de 30 minutos."
+            );
+        }
+    }
+
+    private void validateProfessionalBreak(
+            Professional professional,
+            LocalDateTime start,
+            LocalDateTime end
+    ) {
+        LocalTime breakStart = professional.getBreakStart();
+        LocalTime breakEnd = professional.getBreakEnd();
+
+        LocalTime startTime = start.toLocalTime();
+        LocalTime endTime = end.toLocalTime();
+
+        boolean overlapsBreak =
+                startTime.isBefore(breakEnd)
+                        && endTime.isAfter(breakStart);
+
+        if (overlapsBreak) {
+            throw new IllegalArgumentException(
+                    "Horário conflita com a pausa do profissional"
+            );
+        }
+    }
+
+    private void validateScheduleConflict(
+            Long professionalId,
+            LocalDateTime newStart,
+            LocalDateTime newEnd
+    ) {
+        LocalDateTime startOfDay = newStart.toLocalDate().atStartOfDay();
+        LocalDateTime endOfDay = startOfDay.plusDays(1);
+
+        List<ScheduledService> schedules =
+                scheduledServiceRepository
+                        .findByProfessionalIdAndScheduledAtBetween(
+                                professionalId,
+                                startOfDay,
+                                endOfDay
+                        );
+
+        boolean hasConflict = schedules.stream().anyMatch(existing -> {
+            LocalDateTime existingStart = existing.getScheduledAt();
+            LocalDateTime existingEnd = existingStart.plus(SERVICE_DURATION);
+
+            return newStart.isBefore(existingEnd)
+                    && newEnd.isAfter(existingStart);
+        });
+
+        if (hasConflict) {
+            throw new IllegalArgumentException(
+                    "Profissional já possui agendamento neste horário"
+            );
+        }
+    }
+}
+
