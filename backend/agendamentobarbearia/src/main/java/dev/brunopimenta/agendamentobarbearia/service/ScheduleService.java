@@ -1,5 +1,6 @@
 package dev.brunopimenta.agendamentobarbearia.service;
 
+import dev.brunopimenta.agendamentobarbearia.dto.AvailableTimeDto;
 import dev.brunopimenta.agendamentobarbearia.dto.ScheduleRequestDto;
 import dev.brunopimenta.agendamentobarbearia.mapper.ScheduleMapper;
 import dev.brunopimenta.agendamentobarbearia.model.BarbershopService;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -131,6 +133,100 @@ public class ScheduleService {
                     "Profissional já possui agendamento neste horário"
             );
         }
+    }
+
+    public List<AvailableTimeDto> getAvailableTimes(
+            Long professionalId,
+            LocalDate date
+    ) {
+        LocalDate today = LocalDate.now();
+
+        //Validação já no inicio para datas no passado
+        if (date.isBefore(today)) {
+            return List.of();
+        }
+
+        Professional professional = professionalRepository.findById(professionalId)
+                .orElseThrow(() -> new IllegalArgumentException("Profissional não encontrado"));
+
+        LocalDateTime startOfDay = date.atStartOfDay();
+        LocalDateTime endOfDay = startOfDay.plusDays(1);
+
+        List<ScheduledService> scheduled =
+                scheduledServiceRepository
+                        .findByProfessionalIdAndScheduledAtBetween(
+                                professionalId,
+                                startOfDay,
+                                endOfDay
+                        );
+
+        LocalTime now = LocalTime.now();
+
+        //Dia corrente já não possui mais horários possíveis
+        if (date.equals(today) && now.isAfter(LAST_START_TIME)) {
+            return List.of();
+        }
+
+        List<AvailableTimeDto> availableTimes = new ArrayList<>();
+
+        LocalTime current = OPEN_TIME;
+
+        while (!current.isAfter(LAST_START_TIME)) {
+
+            LocalTime slotEnd = current.plus(SERVICE_DURATION);
+
+            // Verificado Temporal de Passado
+            if (date.equals(today) && !current.isAfter(now)) {
+                current = current.plus(SERVICE_DURATION);
+                continue;
+            }
+
+            // Validação de Pausa do Profissional
+            if (isWithinProfessionalBreak(professional, current, slotEnd)) {
+                current = current.plus(SERVICE_DURATION);
+                continue;
+            }
+
+            // Validação de Conflito
+            if (hasScheduleConflict(scheduled, date, current, slotEnd)) {
+                current = current.plus(SERVICE_DURATION);
+                continue;
+            }
+
+            availableTimes.add(new AvailableTimeDto(current, slotEnd));
+            current = current.plus(SERVICE_DURATION);
+        }
+
+        return availableTimes;
+    }
+
+
+    private boolean isWithinProfessionalBreak(
+            Professional professional,
+            LocalTime start,
+            LocalTime end
+    ) {
+        return start.isBefore(professional.getBreakEnd())
+                && end.isAfter(professional.getBreakStart());
+    }
+
+    private boolean hasScheduleConflict(
+            List<ScheduledService> scheduled,
+            LocalDate date,
+            LocalTime start,
+            LocalTime end
+    ) {
+        LocalDateTime slotStart = LocalDateTime.of(date, start);
+        LocalDateTime slotEnd = LocalDateTime.of(date, end);
+
+        return scheduled.stream().anyMatch(existing -> {
+            LocalDateTime existingStart = existing.getScheduledAt();
+            LocalDateTime existingEnd =
+                    existingStart.plus(SERVICE_DURATION);
+
+            return slotStart.isBefore(existingEnd)
+                    && slotEnd.isAfter(existingStart);
+        });
     }
 }
 

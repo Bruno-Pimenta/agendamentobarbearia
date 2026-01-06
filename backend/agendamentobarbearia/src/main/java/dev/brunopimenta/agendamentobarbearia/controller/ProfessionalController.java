@@ -1,0 +1,24 @@
+package dev.brunopimenta.agendamentobarbearia.controller;
+
+import dev.brunopimenta.agendamentobarbearia.dto.AvailableTimeDto;
+import dev.brunopimenta.agendamentobarbearia.service.ScheduleService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/professionals")
+public class ProfessionalController {
+    @Autowired
+    ScheduleService scheduleService;
+
+    @GetMapping("/{professionalId}/availability")
+    public List<AvailableTimeDto> getAvailability(
+            @PathVariable Long professionalId,
+            @RequestParam LocalDate date
+    ) {
+        return scheduleService.getAvailableTimes(professionalId, date);
+    }
+}
