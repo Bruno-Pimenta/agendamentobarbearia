@@ -33,15 +33,10 @@ public class ScheduleService {
 
     ScheduleMapper scheduleMapper = new ScheduleMapper();
 
-
-    // ======================
-    // Método principal
-    // ======================
-
     @Transactional
     public void schedule(ScheduleRequestDto dto) {
 
-        // 1. Validação imediata do horário solicitado
+        // 1. Validação imediata do horário solicitado confrontado com o horário do negócio
         validateScheduleStart(dto.scheduledAt());
 
         // 2. Recupera entidades obrigatórias
@@ -65,10 +60,6 @@ public class ScheduleService {
         // 5. Persistência
         scheduledServiceRepository.save(scheduledService);
     }
-
-    // ======================
-    // Validações
-    // ======================
 
     private void validateScheduleStart(LocalDateTime start) {
 
@@ -114,9 +105,11 @@ public class ScheduleService {
             LocalDateTime newStart,
             LocalDateTime newEnd
     ) {
+        //startOfDay e endOfDay definem o intervalo de 24 horas
         LocalDateTime startOfDay = newStart.toLocalDate().atStartOfDay();
         LocalDateTime endOfDay = startOfDay.plusDays(1);
 
+        //busca pelos serviços agendados para um profissional no intervalo acima
         List<ScheduledService> schedules =
                 scheduledServiceRepository
                         .findByProfessionalIdAndScheduledAtBetween(
