@@ -4,7 +4,7 @@ import dev.brunopimenta.agendamentobarbearia.dto.ScheduleRequestDto;
 import dev.brunopimenta.agendamentobarbearia.dto.ScheduledResponseDto;
 import dev.brunopimenta.agendamentobarbearia.model.Professional;
 import dev.brunopimenta.agendamentobarbearia.model.ScheduledService;
-import dev.brunopimenta.agendamentobarbearia.model.BarbershopService;
+import dev.brunopimenta.agendamentobarbearia.model.BarbershopActivities;
 import lombok.NoArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -14,12 +14,12 @@ public class ScheduleMapper {
     public ScheduledService toEntity(
             ScheduleRequestDto dto,
             Professional professional,
-            BarbershopService barbershopService
+            BarbershopActivities barbershopActivities
     ) {
         ScheduledService scheduledService = new ScheduledService();
 
         scheduledService.setProfessional(professional);
-        scheduledService.setService(barbershopService);
+        scheduledService.setService(barbershopActivities);
         scheduledService.setClientName(dto.clientName());
         scheduledService.setScheduledAt(dto.scheduledAt());
         scheduledService.setWhatsapp(dto.whatsapp());

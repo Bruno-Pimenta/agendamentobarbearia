@@ -1,23 +1,30 @@
 package dev.brunopimenta.agendamentobarbearia.service;
 
 import dev.brunopimenta.agendamentobarbearia.dto.AvailableTimeDto;
+import dev.brunopimenta.agendamentobarbearia.dto.NextAvailableDayDto;
 import dev.brunopimenta.agendamentobarbearia.dto.ScheduleRequestDto;
 import dev.brunopimenta.agendamentobarbearia.dto.ScheduledResponseDto;
 import dev.brunopimenta.agendamentobarbearia.mapper.ScheduleMapper;
-import dev.brunopimenta.agendamentobarbearia.model.BarbershopService;
+import dev.brunopimenta.agendamentobarbearia.model.BarbershopActivities;
 import dev.brunopimenta.agendamentobarbearia.model.Professional;
 import dev.brunopimenta.agendamentobarbearia.model.ScheduledService;
 import dev.brunopimenta.agendamentobarbearia.repository.ProfessionalRepository;
 import dev.brunopimenta.agendamentobarbearia.repository.ScheduledServiceRepository;
-import dev.brunopimenta.agendamentobarbearia.repository.BarbershopServiceRepository;
+import dev.brunopimenta.agendamentobarbearia.repository.BarbershopActivitiesRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class ScheduleService {
@@ -30,7 +37,7 @@ public class ScheduleService {
     @Autowired
     ProfessionalRepository professionalRepository;
     @Autowired
-    BarbershopServiceRepository serviceRepository;
+    BarbershopActivitiesRepository serviceRepository;
     @Autowired
     ScheduledServiceRepository scheduledServiceRepository;
 
@@ -46,7 +53,7 @@ public class ScheduleService {
         Professional professional = professionalRepository.findById(dto.professionalId())
                 .orElseThrow(() -> new IllegalArgumentException("Profissional não encontrado"));
 
-        BarbershopService service = serviceRepository.findById(dto.serviceId())
+        BarbershopActivities service = serviceRepository.findById(dto.serviceId())
                 .orElseThrow(() -> new IllegalArgumentException("Serviço não encontrado"));
 
         LocalDateTime start = dto.scheduledAt();
@@ -258,5 +265,64 @@ public class ScheduleService {
                 .map(scheduleMapper::toDto)
                 .toList();
     }
+
+    public List<NextAvailableDayDto> findNext7AvailableDays(
+            Long professionalId
+    ) {
+        List<NextAvailableDayDto> result = new ArrayList<>();
+
+        LocalDate date = LocalDate.now();
+        int year = date.getYear();
+        Set<LocalDate> holidays = fetchNationalHolidays(year);
+
+        int found = 0;
+
+        while (found < 7) {
+
+            // 1. Ignora domingos
+            if (date.getDayOfWeek() == DayOfWeek.SUNDAY) {
+                date = date.plusDays(1);
+                continue;
+            }
+
+            // 2. Ignora feriados nacionais
+            if (holidays.contains(date)) {
+                date = date.plusDays(1);
+                continue;
+            }
+
+            // 3. Verifica disponibilidade
+            List<AvailableTimeDto> available =
+                    getAvailableTimes(professionalId, date);
+
+            if (!available.isEmpty()) {
+                result.add(new NextAvailableDayDto(date, available));
+                found++;
+            }
+
+            date = date.plusDays(1);
+        }
+
+        return result;
+    }
+
+    private Set<LocalDate> fetchNationalHolidays(int year) {
+        String url = "https://brasilapi.com.br/api/feriados/v1/" + year;
+        RestTemplate restTemplate = new RestTemplate();
+
+        ResponseEntity<List<Map<String,Object>>> response =
+                restTemplate.exchange(
+                        url,
+                        HttpMethod.GET,
+                        null,
+                        new ParameterizedTypeReference<>(){}
+                );
+
+        return response.getBody().stream()
+                .map(item -> LocalDate.parse((String)item.get("date")))
+                .collect(Collectors.toSet());
+    }
+
+
 }
 

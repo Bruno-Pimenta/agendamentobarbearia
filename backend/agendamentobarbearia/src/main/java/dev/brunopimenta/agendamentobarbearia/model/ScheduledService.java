@@ -29,7 +29,7 @@ public class ScheduledService {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "service_id", nullable = false)
-    private BarbershopService service;
+    private BarbershopActivities service;
 
     @Column(name = "client_name", length = 80, nullable = false)
     private String clientName;

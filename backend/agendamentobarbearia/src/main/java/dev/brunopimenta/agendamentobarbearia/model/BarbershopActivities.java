@@ -17,7 +17,7 @@ import java.math.BigDecimal;
                 @UniqueConstraint(columnNames = "name")
         }
 )
-public class BarbershopService {
+public class BarbershopActivities {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
