@@ -1,6 +1,7 @@
 package dev.brunopimenta.agendamentobarbearia.mapper;
 
 import dev.brunopimenta.agendamentobarbearia.dto.ScheduleRequestDto;
+import dev.brunopimenta.agendamentobarbearia.dto.ScheduledResponseDto;
 import dev.brunopimenta.agendamentobarbearia.model.Professional;
 import dev.brunopimenta.agendamentobarbearia.model.ScheduledService;
 import dev.brunopimenta.agendamentobarbearia.model.BarbershopService;
@@ -25,5 +26,17 @@ public class ScheduleMapper {
         scheduledService.setEmail(dto.email());
 
         return scheduledService;
+    }
+
+    public ScheduledResponseDto toDto(ScheduledService entity) {
+        return new ScheduledResponseDto(
+                entity.getId(),
+                entity.getClientName(),
+                entity.getScheduledAt(),
+                entity.getService().getName(),
+                entity.getService().getPrice(),
+                entity.getWhatsapp(),
+                entity.getEmail()
+        );
     }
 }

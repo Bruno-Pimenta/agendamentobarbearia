@@ -2,6 +2,7 @@ package dev.brunopimenta.agendamentobarbearia.service;
 
 import dev.brunopimenta.agendamentobarbearia.dto.AvailableTimeDto;
 import dev.brunopimenta.agendamentobarbearia.dto.ScheduleRequestDto;
+import dev.brunopimenta.agendamentobarbearia.dto.ScheduledResponseDto;
 import dev.brunopimenta.agendamentobarbearia.mapper.ScheduleMapper;
 import dev.brunopimenta.agendamentobarbearia.model.BarbershopService;
 import dev.brunopimenta.agendamentobarbearia.model.Professional;
@@ -33,7 +34,7 @@ public class ScheduleService {
     @Autowired
     ScheduledServiceRepository scheduledServiceRepository;
 
-    ScheduleMapper scheduleMapper = new ScheduleMapper();
+    private ScheduleMapper scheduleMapper = new ScheduleMapper();
 
     @Transactional
     public void schedule(ScheduleRequestDto dto) {
@@ -227,6 +228,35 @@ public class ScheduleService {
             return slotStart.isBefore(existingEnd)
                     && slotEnd.isAfter(existingStart);
         });
+    }
+
+    public List<ScheduledResponseDto> getSchedulesByProfessional(
+            Long professionalId,
+            LocalDate date
+    ) {
+        if (date.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("A data deve ser hoje ou futura");
+        }
+
+        Professional professional = professionalRepository.findById(professionalId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Profissional não encontrado")
+                );
+
+        LocalDateTime startOfDay = date.atStartOfDay();
+        LocalDateTime endOfDay = startOfDay.plusDays(1);
+
+        List<ScheduledService> schedules =
+                scheduledServiceRepository
+                        .findByProfessionalIdAndScheduledAtBetweenOrderByScheduledAtAsc(
+                                professional.getId(),
+                                startOfDay,
+                                endOfDay
+                        );
+
+        return schedules.stream()
+                .map(scheduleMapper::toDto)
+                .toList();
     }
 }
 

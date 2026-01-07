@@ -14,4 +14,10 @@ public interface ScheduledServiceRepository extends JpaRepository<ScheduledServi
             LocalDateTime startOfDay,
             LocalDateTime endOfDay
     );
+
+    List<ScheduledService> findByProfessionalIdAndScheduledAtBetweenOrderByScheduledAtAsc(
+            Long professionalId,
+            LocalDateTime start,
+            LocalDateTime end
+    );
 }

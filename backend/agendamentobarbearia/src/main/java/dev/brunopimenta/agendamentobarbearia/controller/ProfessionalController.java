@@ -1,6 +1,7 @@
 package dev.brunopimenta.agendamentobarbearia.controller;
 
 import dev.brunopimenta.agendamentobarbearia.dto.AvailableTimeDto;
+import dev.brunopimenta.agendamentobarbearia.dto.ScheduledResponseDto;
 import dev.brunopimenta.agendamentobarbearia.service.ScheduleService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -20,5 +21,15 @@ public class ProfessionalController {
             @RequestParam LocalDate date
     ) {
         return scheduleService.getAvailableTimes(professionalId, date);
+    }
+
+    @GetMapping("/{professionalId}/schedules")
+    public List<ScheduledResponseDto> getSchedules(
+            @PathVariable Long professionalId,
+            @RequestParam LocalDate date
+    ) {
+        return scheduleService.getSchedulesByProfessional(professionalId,
+                date
+        );
     }
 }
