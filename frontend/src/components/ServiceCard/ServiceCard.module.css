@@ -1,0 +1,67 @@
+.card {
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+  transition: transform 0.2s ease;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+}
+
+.image {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+}
+
+.content {
+  padding: 1rem;
+}
+
+.content h3 {
+  margin: 0 0 0.5rem;
+}
+
+.content p {
+  font-size: 0.9rem;
+  color: #555;
+}
+
+.price {
+  font-weight: bold;
+  color: #111;
+}
+
+.skeleton {
+  animation: pulse 1.5s infinite;
+}
+
+.skeletonImage {
+  height: 180px;
+  background: #e0e0e0;
+}
+
+.skeletonText {
+  height: 16px;
+  background: #e0e0e0;
+  margin-bottom: 8px;
+}
+
+.skeletonTextSmall {
+  height: 12px;
+  background: #e0e0e0;
+  margin-bottom: 6px;
+  width: 80%;
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+
+.card {
+  cursor: pointer;
+}

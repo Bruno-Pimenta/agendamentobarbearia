@@ -201,7 +201,7 @@ public class ScheduleService {
                 continue;
             }
 
-            availableTimes.add(new AvailableTimeDto(current, slotEnd));
+            availableTimes.add(new AvailableTimeDto(current));
             current = current.plus(SERVICE_DURATION);
         }
 
@@ -296,7 +296,7 @@ public class ScheduleService {
                     getAvailableTimes(professionalId, date);
 
             if (!available.isEmpty()) {
-                result.add(new NextAvailableDayDto(date, available));
+                result.add(new NextAvailableDayDto(date));
                 found++;
             }
 
