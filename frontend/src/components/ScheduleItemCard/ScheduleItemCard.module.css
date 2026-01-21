@@ -1,0 +1,25 @@
+.card {
+  background: #f5f5f5;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.details {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.contact {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+/* Desktop */
+@media (min-width: 1024px) {
+  .card {
+    font-size: 0.95rem;
+  }
+}

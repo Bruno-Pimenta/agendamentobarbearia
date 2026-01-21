@@ -18,11 +18,16 @@ const AvailableTimesPage = () => {
       return;
     }
 
+    setLoading(true);
+    setTimes([]);
+
     api.get(
       `/professionals/${state.professionalId}/availability`,
       { params: { date: state.date } }
     )
-      .then(res => setTimes(res.data))
+      .then(res => {
+        setTimes(res.data);
+      })
       .finally(() => setLoading(false));
   }, [state, navigate]);
 
@@ -40,22 +45,25 @@ const AvailableTimesPage = () => {
 
   return (
     <div className={styles.container}>
-      <h1 className={styles.title}>
-        Horários disponíveis
-      </h1>
+      <h1 className={styles.title}>Horários disponíveis</h1>
 
       <div className={styles.grid}>
         {loading
           ? Array.from({ length: 6 }).map((_, i) => (
               <TimeSlotCardSkeleton key={i} />
             ))
-          : times.map(slot => (
-              <TimeSlotCard
-                key={slot.available}
-                time={slot.available}
-                onClick={handleSelectTime}
-              />
-            ))
+          : times.map(slot => {
+              
+              const time = slot.available.slice(0, 5);
+
+              return (
+		<TimeSlotCard
+                  key={time}
+                  time={time}
+                  onClick={handleSelectTime}
+                />
+              );
+            })
         }
       </div>
     </div>

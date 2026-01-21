@@ -8,16 +8,26 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
-public interface ScheduledServiceRepository extends JpaRepository<ScheduledService, Long> {
-    List<ScheduledService> findByProfessionalIdAndScheduledAtBetween(
+public interface ScheduledServiceRepository
+        extends JpaRepository<ScheduledService, Long> {
+
+    List<ScheduledService> findByProfessional_IdAndScheduledAtBetween(
             Long professionalId,
             LocalDateTime startOfDay,
             LocalDateTime endOfDay
     );
 
-    List<ScheduledService> findByProfessionalIdAndScheduledAtBetweenOrderByScheduledAtAsc(
+    List<ScheduledService>
+    findByProfessional_IdAndScheduledAtBetweenOrderByScheduledAtAsc(
             Long professionalId,
-            LocalDateTime start,
-            LocalDateTime end
+            LocalDateTime startOfDay,
+            LocalDateTime endOfDay
+    );
+
+    boolean existsByProfessional_IdAndScheduledAt(
+            Long professionalId,
+            LocalDateTime scheduledAt
     );
 }
+
+

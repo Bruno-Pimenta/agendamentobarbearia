@@ -41,263 +41,185 @@ public class ScheduleService {
     @Autowired
     ScheduledServiceRepository scheduledServiceRepository;
 
-    private ScheduleMapper scheduleMapper = new ScheduleMapper();
+    private final ScheduleMapper scheduleMapper = new ScheduleMapper();
+
+    /* =======================
+       AGENDAMENTO
+       ======================= */
 
     @Transactional
     public void schedule(ScheduleRequestDto dto) {
 
-        // 1. Validação imediata do horário solicitado confrontado com o horário do negócio
-        validateScheduleStart(dto.scheduledAt());
+        LocalDateTime start = dto.scheduledAt();
 
-        // 2. Recupera entidades obrigatórias
+        validateScheduleStart(start);
+
         Professional professional = professionalRepository.findById(dto.professionalId())
                 .orElseThrow(() -> new IllegalArgumentException("Profissional não encontrado"));
 
         BarbershopActivities service = serviceRepository.findById(dto.serviceId())
                 .orElseThrow(() -> new IllegalArgumentException("Serviço não encontrado"));
 
-        LocalDateTime start = dto.scheduledAt();
-        LocalDateTime end = start.plus(SERVICE_DURATION);
+        validateProfessionalBreak(professional, start);
+        validateScheduleConflict(professional.getId(), start);
 
-        // 3. Regras de negócio
-        validateProfessionalBreak(professional, start, end);
-        validateScheduleConflict(professional.getId(), start, end);
-
-        // 4. Criação da entidade via Mapper
         ScheduledService scheduledService =
                 scheduleMapper.toEntity(dto, professional, service);
 
-        // 5. Persistência
         scheduledServiceRepository.save(scheduledService);
     }
 
     private void validateScheduleStart(LocalDateTime start) {
 
+        if (start.isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Não é possível agendar no passado");
+        }
+
         LocalTime time = start.toLocalTime();
 
         if (time.isBefore(OPEN_TIME) || time.isAfter(LAST_START_TIME)) {
             throw new IllegalArgumentException(
-                    "Horário inválido. Agendamentos permitidos entre 09:00 e 18:30."
+                    "Horário inválido. Atendimento das 09:00 às 18:30."
             );
         }
 
         if (!VALID_MINUTES.contains(time.getMinute())) {
             throw new IllegalArgumentException(
-                    "Horário inválido. Agendamentos devem ocorrer em intervalos de 30 minutos."
+                    "Agendamentos apenas em intervalos de 30 minutos"
             );
         }
     }
 
     private void validateProfessionalBreak(
             Professional professional,
-            LocalDateTime start,
-            LocalDateTime end
+            LocalDateTime start
     ) {
-        LocalTime breakStart = professional.getBreakStart();
-        LocalTime breakEnd = professional.getBreakEnd();
+        LocalTime time = start.toLocalTime();
 
-        LocalTime startTime = start.toLocalTime();
-        LocalTime endTime = end.toLocalTime();
-
-        boolean overlapsBreak =
-                startTime.isBefore(breakEnd)
-                        && endTime.isAfter(breakStart);
-
-        if (overlapsBreak) {
+        if (time.isAfter(professional.getBreakStart())
+                && time.isBefore(professional.getBreakEnd())) {
             throw new IllegalArgumentException(
-                    "Horário conflita com a pausa do profissional"
+                    "Horário dentro da pausa do profissional"
             );
         }
     }
 
     private void validateScheduleConflict(
             Long professionalId,
-            LocalDateTime newStart,
-            LocalDateTime newEnd
+            LocalDateTime start
     ) {
-        //startOfDay e endOfDay definem o intervalo de 24 horas
-        LocalDateTime startOfDay = newStart.toLocalDate().atStartOfDay();
-        LocalDateTime endOfDay = startOfDay.plusDays(1);
-
-        //busca pelos serviços agendados para um profissional no intervalo acima
-        List<ScheduledService> schedules =
-                scheduledServiceRepository
-                        .findByProfessionalIdAndScheduledAtBetween(
-                                professionalId,
-                                startOfDay,
-                                endOfDay
-                        );
-
-        boolean hasConflict = schedules.stream().anyMatch(existing -> {
-            LocalDateTime existingStart = existing.getScheduledAt();
-            LocalDateTime existingEnd = existingStart.plus(SERVICE_DURATION);
-
-            return newStart.isBefore(existingEnd)
-                    && newEnd.isAfter(existingStart);
-        });
-
-        if (hasConflict) {
+        if (scheduledServiceRepository.existsByProfessional_IdAndScheduledAt(
+                professionalId,
+                start
+        )) {
             throw new IllegalArgumentException(
                     "Profissional já possui agendamento neste horário"
             );
         }
+
     }
+
+    /* =======================
+       DISPONIBILIDADE
+       ======================= */
 
     public List<AvailableTimeDto> getAvailableTimes(
             Long professionalId,
             LocalDate date
     ) {
+
         LocalDate today = LocalDate.now();
 
-        //Validação já no inicio para datas no passado
         if (date.isBefore(today)) {
-            return List.of();
+            throw new IllegalArgumentException("Data inválida");
         }
 
         Professional professional = professionalRepository.findById(professionalId)
                 .orElseThrow(() -> new IllegalArgumentException("Profissional não encontrado"));
 
-        LocalDateTime startOfDay = date.atStartOfDay();
-        LocalDateTime endOfDay = startOfDay.plusDays(1);
-
-        List<ScheduledService> scheduled =
-                scheduledServiceRepository
-                        .findByProfessionalIdAndScheduledAtBetween(
-                                professionalId,
-                                startOfDay,
-                                endOfDay
-                        );
-
+        boolean isToday = date.equals(today);
         LocalTime now = LocalTime.now();
 
-        //Dia corrente já não possui mais horários possíveis
-        if (date.equals(today) && now.isAfter(LAST_START_TIME)) {
-            return List.of();
-        }
+        Set<LocalTime> scheduledTimes =
+                scheduledServiceRepository
+                        .findByProfessional_IdAndScheduledAtBetween(
+                                professionalId,
+                                date.atTime(OPEN_TIME),
+                                date.atTime(LAST_START_TIME).plusMinutes(30)
+                        )
+                        .stream()
+                        .map(s -> s.getScheduledAt().toLocalTime())
+                        .collect(Collectors.toSet());
 
-        List<AvailableTimeDto> availableTimes = new ArrayList<>();
+        List<AvailableTimeDto> result = new ArrayList<>();
 
         LocalTime current = OPEN_TIME;
 
         while (!current.isAfter(LAST_START_TIME)) {
 
-            LocalTime slotEnd = current.plus(SERVICE_DURATION);
-
-            // Verificado Temporal de Passado
-            if (date.equals(today) && !current.isAfter(now)) {
+            // Não permite horários no passado (inclusive o horário atual)
+            if (isToday && !current.isAfter(now)) {
                 current = current.plus(SERVICE_DURATION);
                 continue;
             }
 
-            // Validação de Pausa do Profissional
-            if (isWithinProfessionalBreak(professional, current, slotEnd)) {
+            // Pausa do profissional
+            if (isWithinBreak(professional, current)) {
                 current = current.plus(SERVICE_DURATION);
                 continue;
             }
 
-            // Validação de Conflito
-            if (hasScheduleConflict(scheduled, date, current, slotEnd)) {
+            // Já existe agendamento nesse horário
+            if (scheduledTimes.contains(current)) {
                 current = current.plus(SERVICE_DURATION);
                 continue;
             }
 
-            availableTimes.add(new AvailableTimeDto(current));
+            result.add(new AvailableTimeDto(current));
             current = current.plus(SERVICE_DURATION);
         }
 
-        return availableTimes;
+        return result;
     }
 
 
-    private boolean isWithinProfessionalBreak(
+    private boolean isWithinBreak(
             Professional professional,
-            LocalTime start,
-            LocalTime end
+            LocalTime time
     ) {
-        return start.isBefore(professional.getBreakEnd())
-                && end.isAfter(professional.getBreakStart());
+        return time.isAfter(professional.getBreakStart())
+                && time.isBefore(professional.getBreakEnd());
     }
 
-    private boolean hasScheduleConflict(
-            List<ScheduledService> scheduled,
-            LocalDate date,
-            LocalTime start,
-            LocalTime end
-    ) {
-        LocalDateTime slotStart = LocalDateTime.of(date, start);
-        LocalDateTime slotEnd = LocalDateTime.of(date, end);
-
-        return scheduled.stream().anyMatch(existing -> {
-            LocalDateTime existingStart = existing.getScheduledAt();
-            LocalDateTime existingEnd =
-                    existingStart.plus(SERVICE_DURATION);
-
-            return slotStart.isBefore(existingEnd)
-                    && slotEnd.isAfter(existingStart);
-        });
-    }
-
-    public List<ScheduledResponseDto> getSchedulesByProfessional(
-            Long professionalId,
-            LocalDate date
-    ) {
-        if (date.isBefore(LocalDate.now())) {
-            throw new IllegalArgumentException("A data deve ser hoje ou futura");
-        }
-
-        Professional professional = professionalRepository.findById(professionalId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Profissional não encontrado")
-                );
-
-        LocalDateTime startOfDay = date.atStartOfDay();
-        LocalDateTime endOfDay = startOfDay.plusDays(1);
-
-        List<ScheduledService> schedules =
-                scheduledServiceRepository
-                        .findByProfessionalIdAndScheduledAtBetweenOrderByScheduledAtAsc(
-                                professional.getId(),
-                                startOfDay,
-                                endOfDay
-                        );
-
-        return schedules.stream()
-                .map(scheduleMapper::toDto)
-                .toList();
-    }
+    /* =======================
+       PRÓXIMOS DIAS DISPONÍVEIS
+       ======================= */
 
     public List<NextAvailableDayDto> findNext7AvailableDays(
             Long professionalId
     ) {
+
+        professionalRepository.findById(professionalId)
+                .orElseThrow(() -> new IllegalArgumentException("Profissional não encontrado"));
+
         List<NextAvailableDayDto> result = new ArrayList<>();
 
         LocalDate date = LocalDate.now();
-        int year = date.getYear();
-        Set<LocalDate> holidays = fetchNationalHolidays(year);
+        Set<LocalDate> holidays = fetchNationalHolidays(date.getYear());
 
-        int found = 0;
+        while (result.size() < 7) {
 
-        while (found < 7) {
-
-            // 1. Ignora domingos
-            if (date.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            if (date.getDayOfWeek() == DayOfWeek.SUNDAY
+                    || holidays.contains(date)) {
                 date = date.plusDays(1);
                 continue;
             }
 
-            // 2. Ignora feriados nacionais
-            if (holidays.contains(date)) {
-                date = date.plusDays(1);
-                continue;
-            }
-
-            // 3. Verifica disponibilidade
             List<AvailableTimeDto> available =
                     getAvailableTimes(professionalId, date);
 
             if (!available.isEmpty()) {
                 result.add(new NextAvailableDayDto(date));
-                found++;
             }
 
             date = date.plusDays(1);
@@ -306,7 +228,12 @@ public class ScheduleService {
         return result;
     }
 
+    /* =======================
+       FERIADOS
+       ======================= */
+
     private Set<LocalDate> fetchNationalHolidays(int year) {
+
         String url = "https://brasilapi.com.br/api/feriados/v1/" + year;
         RestTemplate restTemplate = new RestTemplate();
 
@@ -319,8 +246,46 @@ public class ScheduleService {
                 );
 
         return response.getBody().stream()
-                .map(item -> LocalDate.parse((String)item.get("date")))
+                .map(item -> LocalDate.parse((String) item.get("date")))
                 .collect(Collectors.toSet());
+    }
+
+        /* =======================
+       HORÁRIOS DISPONÍVEIS PELO PROFISSIONAL
+       ======================= */
+
+    public List<ScheduledResponseDto> getSchedulesByProfessional(
+            Long professionalId,
+            LocalDate date
+    ) {
+        validateScheduleDate(date);
+
+        LocalDateTime startOfDay = date.atStartOfDay();
+        LocalDateTime endOfDay = startOfDay.plusDays(1);
+
+        List<ScheduledService> schedules =
+                scheduledServiceRepository
+                        .findByProfessional_IdAndScheduledAtBetweenOrderByScheduledAtAsc(
+                                professionalId,
+                                startOfDay,
+                                endOfDay
+                        );
+
+        List<ScheduledResponseDto> result = new ArrayList<>();
+
+        for (ScheduledService schedule : schedules) {
+            result.add(scheduleMapper.toDto(schedule));
+        }
+
+        return result;
+    }
+
+    private void validateScheduleDate(LocalDate date) {
+        if (date.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException(
+                    "A data deve ser hoje ou futura"
+            );
+        }
     }
 
 

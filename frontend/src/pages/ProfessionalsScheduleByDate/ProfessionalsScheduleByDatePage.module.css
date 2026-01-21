@@ -1,0 +1,30 @@
+.container {
+  padding: 16px;
+}
+
+.title {
+  font-size: 1.4rem;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.datePicker {
+  width: 100%;
+  padding: 10px;
+  font-size: 1rem;
+  margin-bottom: 16px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Tablet */
+@media (min-width: 768px) {
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+  }
+}
